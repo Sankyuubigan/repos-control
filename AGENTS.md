@@ -15,7 +15,7 @@
 - **Стек**: Rust (backend) + Tauri 2 + Vanilla JS (frontend-статика в `ui/`, без npm/бандлера). Git-операции — библиотека `gix` (без вызова git CLI).
 - **Архитектура**: `api/` (тонкие Tauri-команды) -> `domain/` (бизнес-логика, трейты-контракты, промпт, usecases) -> `infra/` (реализации: gix, JSON-хранилище, LLM-заглушка). Двери модулей — `mod.rs`. Трейты живут в `domain/contracts.rs`.
 - **Конфиг приложения**: `%APPDATA%\com.reposcontrol.app\app_config.json` (список проектов).
-- **Сборка и запуск — только через плагин `tauri-build-toolkit`** (`D:\Projects\my-tauri-plugins\tauri-build-toolkit`): корневой `build.bat` вызывает `node cli.cjs build` (бамп версии YY.M.P + `npx tauri build` + detached-запуск приложения). Рукопашный `start exe`, прямой `cargo build/test/check`, `npx tauri` — запрещены. Dev-режим недопустим: сборка всегда production (вшитые ассеты), `devUrl` в `tauri.conf.json` удалён. Проверка — `run_check.bat` (`cargo check` + `cargo test --lib` с `--features custom-protocol`); тесты также через `test.bat`.
+- **Сборка и запуск — только через плагин `tauri-build-toolkit`** (`D:\Projects\cross-app-plugins\tauri-build-toolkit`): корневой `build.bat` вызывает `node cli.cjs build` (бамп версии YY.M.P + `npx tauri build` + detached-запуск приложения). Рукопашный `start exe`, прямой `cargo build/test/check`, `npx tauri` — запрещены. Dev-режим недопустим: сборка всегда production (вшитые ассеты), `devUrl` в `tauri.conf.json` удалён. Проверка — `run_check.bat` (`cargo check` + `cargo test --lib` с `--features custom-protocol`); тесты также через `test.bat`.
 
 ### Обязательные исполнения
 
