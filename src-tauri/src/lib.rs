@@ -17,15 +17,15 @@ struct ReadinessPort(Mutex<Option<TcpListener>>);
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri_plugin_llama_engine::engine::config::set_app_data_dir_name("com.reposcontrol.app");
-    tauri_plugin_cloud_routers::set_app_data_dir_name("com.reposcontrol.app");
+    plugin_llama_engine::engine::config::set_app_data_dir_name("com.reposcontrol.app");
+    plugin_cloud_routers::set_app_data_dir_name("com.reposcontrol.app");
     let services = Services::new().expect("init application services");
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_logs::init())
+        .plugin(plugin_log_collector::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_llama_engine::init())
-        .plugin(tauri_plugin_cloud_routers::init())
+        .plugin(plugin_llama_engine::init())
+        .plugin(plugin_cloud_routers::init())
         .manage(services)
         .setup(|app| {
             match TcpListener::bind(("127.0.0.1", READINESS_PORT)) {

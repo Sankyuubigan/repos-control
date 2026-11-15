@@ -21,9 +21,9 @@ tauri-build = { version = "2.0.0", features = [] }
 [dependencies]
 tauri = { version = "2.0.0", features = [] }
 tauri-plugin-dialog = "2"
-tauri-plugin-logs = { path = "../../cross-app-plugins/tauri-plugin-logs" }
-tauri-plugin-llama-engine = { path = "../../cross-app-plugins/tauri-plugin-llama-engine" }
-tauri-plugin-cloud-routers = { path = "../../cross-app-plugins/tauri-plugin-cloud-routers" }
+plugin-log-collector = { path = "../../cross-app-plugins/plugin-log-collector" }
+plugin-llama-engine = { path = "../../cross-app-plugins/plugin-llama-engine" }
+plugin-cloud-routers = { path = "../../cross-app-plugins/plugin-cloud-routers" }
 json-store = { path = "../../cross-app-plugins/json-store" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
