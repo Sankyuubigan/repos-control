@@ -11,6 +11,7 @@ import {
 } from './state.js';
 import { esc, projectName, renderStatusSlot } from './render.js';
 import { fileIconHtml } from './fileIcons.js';
+import { setSlotHtml } from './domWrite.js';
 
 export const panelEl = document.getElementById('commit-panel');
 
@@ -80,12 +81,12 @@ export function renderPanelSections() {
     return;
   }
   if (st.loading) {
-    slot.innerHTML = `<div class="panel-loading">Загрузка статуса…</div>`;
+    setSlotHtml(slot, `<div class="panel-loading">Загрузка статуса…</div>`);
     updateActionButtons(st);
     return;
   }
   if (!st.isRepo) {
-    slot.innerHTML = `<div class="error-banner">${esc(st.error || 'Репозиторий недоступен')}</div>`;
+    setSlotHtml(slot, `<div class="error-banner">${esc(st.error || 'Репозиторий недоступен')}</div>`);
     updateActionButtons(st);
     return;
   }
@@ -97,7 +98,7 @@ export function renderPanelSections() {
     stageAllButton(st.unstagedFiles),
     'unstaged',
   );
-  slot.innerHTML = `${staged}${unstaged}`;
+  setSlotHtml(slot, `${staged}${unstaged}`);
   updateActionButtons(st);
   renderScopeCounts();
 }

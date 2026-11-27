@@ -1,8 +1,16 @@
 import { state, isLoading, isPending } from './state.js';
 import { fileIconHtml } from './fileIcons.js';
+import { setSlotHtml } from './domWrite.js';
 
 const listEl = document.getElementById('project-list');
 const emptyEl = document.getElementById('empty-state');
+
+/** Подпись текущего состава списка: карточки пересобираются только при смене. */
+let renderedSignature = null;
+
+function projectSignature() {
+  return state.projects.map((p) => p.path).join('\n');
+}
 
 export function esc(text) {
   const div = document.createElement('div');
@@ -97,11 +105,20 @@ function renderFiles(path) {
 
 export function renderProjectList() {
   if (state.projects.length === 0) {
+    renderedSignature = '';
     listEl.innerHTML = '';
     emptyEl.classList.remove('hidden');
     return;
   }
   emptyEl.classList.add('hidden');
+  const signature = projectSignature();
+  if (signature === renderedSignature) {
+    // Состав тот же: пересборка карточек уничтожила бы кнопки под курсором,
+    // поэтому обновляем только слоты статуса (вместе с ними — список файлов).
+    state.projects.forEach((project) => renderStatusSlot(project.path));
+    return;
+  }
+  renderedSignature = signature;
   listEl.innerHTML = state.projects.map((project, index) => projectCard(project, index)).join('');
 }
 
@@ -111,7 +128,7 @@ export function renderStatusSlot(path) {
     if (card.dataset.path === path) {
       const slot = card.querySelector('[data-slot="status"]');
       if (slot) {
-        slot.innerHTML = renderStatus(path);
+        setSlotHtml(slot, renderStatus(path));
       }
       renderFilesSlot(path);
       return;
@@ -125,7 +142,7 @@ export function renderFilesSlot(path) {
     if (card.dataset.path === path) {
       const slot = card.querySelector('[data-slot="files"]');
       if (slot) {
-        slot.innerHTML = renderFiles(path);
+        setSlotHtml(slot, renderFiles(path));
       }
       return;
     }

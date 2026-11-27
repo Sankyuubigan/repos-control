@@ -70,7 +70,17 @@ async function refreshStatuses() {
   );
 }
 
+/** Идёт ли сейчас полный цикл обновления (защита от наложения циклов). */
+let refreshing = false;
+/** Пока цикл идёт, пришёл ещё один запрос — повторить его после завершения. */
+let refreshQueued = false;
+
 async function refreshAll() {
+  if (refreshing) {
+    refreshQueued = true;
+    return;
+  }
+  refreshing = true;
   renderStatusBar(true);
   try {
     setProjects(await api.listProjects());
@@ -81,7 +91,12 @@ async function refreshAll() {
   } catch (err) {
     api.logFront(`[refreshAll] ${String(err)}`);
   } finally {
+    refreshing = false;
     renderStatusBar(false);
+    if (refreshQueued) {
+      refreshQueued = false;
+      void refreshAll();
+    }
   }
 }
 
