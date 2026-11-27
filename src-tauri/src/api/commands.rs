@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::domain::contracts::{CommitDraftStore, ConfigStore, GitApi, GitWriteApi};
 use crate::domain::file_diff::FileDiff;
-use crate::domain::project::{CommitEntry, Project};
+use crate::domain::project::{ChangedFile, CommitEntry, Project};
 use crate::domain::usecases;
 use crate::infra::{
     FileCommitDraftStore, FileConfigStore, Git2Write, GixGit, StatusHub, StatusSnapshot,
@@ -106,6 +106,21 @@ pub async fn list_commits(
     let git = Arc::clone(&services.inner().git);
     tauri::async_runtime::spawn_blocking(move || {
         usecases::list_commits(git.as_ref(), Path::new(&project_path), limit)
+    })
+    .await
+    .map_err(|err| format!("Ошибка фоновой задачи: {err}"))?
+}
+
+/// Файлы, изменённые в коммите, для раскрывающейся строки истории.
+#[tauri::command]
+pub async fn get_commit_files(
+    services: State<'_, Services>,
+    project_path: String,
+    commit_id: String,
+) -> Result<Vec<ChangedFile>, String> {
+    let git = Arc::clone(&services.inner().git);
+    tauri::async_runtime::spawn_blocking(move || {
+        usecases::get_commit_files(git.as_ref(), Path::new(&project_path), &commit_id)
     })
     .await
     .map_err(|err| format!("Ошибка фоновой задачи: {err}"))?

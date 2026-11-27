@@ -66,6 +66,7 @@ pub fn run() {
             api::commands::reorder_projects,
             api::commands::get_project_status,
             api::commands::list_commits,
+            api::commands::get_commit_files,
             api::settings_commands::get_commit_diff,
             api::commands::get_file_diff,
             api::settings_commands::estimate_commit_prompt,

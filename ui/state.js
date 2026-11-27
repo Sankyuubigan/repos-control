@@ -15,6 +15,8 @@ export const state = {
   panelSaveTimer: null,
   // Сколько коммитов истории сейчас запрошено у бэкенда (растёт по «Показать ещё»).
   panelHistoryLimit: 20,
+  // shortId коммитов, раскрытых в истории (под ними виден список файлов).
+  panelHistoryExpanded: new Set(),
   commitModel: '',
   commitLang: 'ru',
   commitScope: 'staged',

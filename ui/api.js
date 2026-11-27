@@ -47,6 +47,11 @@ export function listCommits(projectPath, limit) {
   return invoke('list_commits', { projectPath, limit });
 }
 
+/** Файлы коммита: `[{path, status, oldPath?}]`, отсортированы по пути. */
+export function getCommitFiles(projectPath, commitId) {
+  return invoke('get_commit_files', { projectPath, commitId });
+}
+
 export function getCommitDiff(projectPath, notes, lang, scope) {
   return invoke('get_commit_diff', { projectPath, notes, lang, scope });
 }

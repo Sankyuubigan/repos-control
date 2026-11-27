@@ -10,6 +10,7 @@ use crate::domain::file_diff::FileDiff;
 use crate::domain::project::{ChangedFile, CommitEntry, ProjectStatus};
 
 mod ahead_behind;
+mod commit_files;
 mod diff;
 mod file_diff;
 mod history;
@@ -241,6 +242,31 @@ impl GitApi for GixGit {
                 started.elapsed().as_secs_f64()
             ),
             Err(err) => log::error!("history {} не удался: {err:#}", project_path.display()),
+        }
+        result
+    }
+
+    fn commit_files(&self, project_path: &Path, commit_id: &str) -> Result<Vec<ChangedFile>> {
+        let started = Instant::now();
+        let guard = DeadlineGuard::start("commit-files", HISTORY_TIMEOUT);
+        let result = (|| {
+            let repo = snapshot::open_repo(project_path)?;
+            commit_files::list(&repo, commit_id, guard.interrupt(), guard.deadline())
+        })();
+        guard.finish();
+        match &result {
+            Ok(files) => log::info!(
+                "commit-files {} {}: {} файлов за {:.1}с",
+                project_path.display(),
+                commit_id,
+                files.len(),
+                started.elapsed().as_secs_f64()
+            ),
+            Err(err) => log::error!(
+                "commit-files {} {} не удался: {err:#}",
+                project_path.display(),
+                commit_id
+            ),
         }
         result
     }

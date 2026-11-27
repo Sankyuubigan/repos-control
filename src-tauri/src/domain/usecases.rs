@@ -5,7 +5,7 @@ use serde::Serialize;
 use crate::domain::commit_prompt;
 use crate::domain::contracts::{CommitDraftStore, ConfigStore, DiffScope, GitApi, GitWriteApi};
 use crate::domain::file_diff::FileDiff;
-use crate::domain::project::{CommitEntry, Project, ProjectStatus};
+use crate::domain::project::{ChangedFile, CommitEntry, Project, ProjectStatus};
 
 /// Потолок глубины истории для плашки: защищает бэкенд от прохода по всей
 /// истории огромного репозитория, сколько бы UI ни попросил.
@@ -20,6 +20,18 @@ pub fn list_commits<G: GitApi + ?Sized>(
     git.list_commits(project_path, limit).map_err(|err| {
         log::error!("list_commits failed for {}: {err:#}", project_path.display());
         format!("Не удалось прочитать историю коммитов: {err}")
+    })
+}
+
+/// Файлы, изменённые в коммите, для раскрывающейся строки истории коммитов.
+pub fn get_commit_files<G: GitApi + ?Sized>(
+    git: &G,
+    project_path: &Path,
+    commit_id: &str,
+) -> Result<Vec<ChangedFile>, String> {
+    git.commit_files(project_path, commit_id).map_err(|err| {
+        log::error!("commit_files failed for {commit_id}: {err:#}");
+        format!("Не удалось прочитать файлы коммита: {err}")
     })
 }
 

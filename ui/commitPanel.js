@@ -33,7 +33,7 @@ import {
   refreshEstimate,
   refreshModelOptions,
 } from './generatePanel.js';
-import { loadCommitHistory, showMoreCommits } from './historyPanel.js';
+import { loadCommitHistory, showMoreCommits, toggleCommit } from './historyPanel.js';
 import { openContextMenu } from './contextMenu.js';
 import { openFileDiff } from './diffModal.js';
 
@@ -85,6 +85,9 @@ function onPanelClick(event) {
         return;
       case 'history-more':
         showMoreCommits();
+        return;
+      case 'history-toggle':
+        void toggleCommit(btn.dataset.commit);
         return;
       case 'stage':
         onStage(btn.dataset.path, btn.dataset.oldPath);

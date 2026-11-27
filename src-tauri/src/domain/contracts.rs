@@ -14,7 +14,7 @@ pub trait CommitDraftStore: Send + Sync {
 }
 
 use crate::domain::file_diff::FileDiff;
-use crate::domain::project::{CommitEntry, Project, ProjectStatus};
+use crate::domain::project::{ChangedFile, CommitEntry, Project, ProjectStatus};
 
 pub trait ConfigStore: Send + Sync {
     fn list_projects(&self) -> Vec<Project>;
@@ -42,6 +42,12 @@ pub trait GitApi: Send + Sync {
         project_path: &Path,
         limit: usize,
     ) -> Result<Vec<CommitEntry>, anyhow::Error>;
+    /// Файлы, изменённые в коммите (A/M/D/R) — для раскрывающейся строки истории.
+    fn commit_files(
+        &self,
+        project_path: &Path,
+        commit_id: &str,
+    ) -> Result<Vec<ChangedFile>, anyhow::Error>;
 }
 
 pub trait GitWriteApi: Send + Sync {

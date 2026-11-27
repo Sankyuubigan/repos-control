@@ -169,7 +169,7 @@ pub(super) fn changed_files(snap: &Snapshot) -> Vec<ChangedFile> {
         .collect()
 }
 
-fn change_kind_char(kind: ChangeKind) -> char {
+pub(super) fn change_kind_char(kind: ChangeKind) -> char {
     match kind {
         ChangeKind::Added => 'A',
         ChangeKind::Modified => 'M',
