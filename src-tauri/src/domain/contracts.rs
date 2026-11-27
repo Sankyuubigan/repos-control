@@ -13,6 +13,7 @@ pub trait CommitDraftStore: Send + Sync {
     fn clear_draft(&self, project_path: &Path) -> Result<(), anyhow::Error>;
 }
 
+use crate::domain::file_diff::FileDiff;
 use crate::domain::project::{CommitEntry, Project, ProjectStatus};
 
 pub trait ConfigStore: Send + Sync {
@@ -29,6 +30,13 @@ pub trait ConfigStore: Send + Sync {
 pub trait GitApi: Send + Sync {
     fn status(&self, project_path: &Path) -> Result<ProjectStatus, anyhow::Error>;
     fn collect_diff(&self, project_path: &Path, scope: DiffScope) -> Result<String, anyhow::Error>;
+    /// Полное содержимое файла с построчным diff (для модального окна).
+    fn file_diff(
+        &self,
+        project_path: &Path,
+        file_path: &str,
+        scope: DiffScope,
+    ) -> Result<FileDiff, anyhow::Error>;
     fn list_commits(
         &self,
         project_path: &Path,

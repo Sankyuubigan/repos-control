@@ -51,8 +51,12 @@ export function getCommitDiff(projectPath, notes, lang, scope) {
   return invoke('get_commit_diff', { projectPath, notes, lang, scope });
 }
 
-/** Счётчики плашки генерации: { files, chars } — токены считает плагин. */
-export function estimateCommitPrompt(projectPath, notes, lang, scope) {
+/** Полное содержимое файла с построчным diff: { path, binary, truncated, added, removed, lines }. */
+export function getFileDiff(projectPath, filePath, scope) {
+  return invoke('get_file_diff', { projectPath, filePath, scope });
+}
+
+/** Счётчики плашки генерации: { files, chars } — токены считает плагин. */export function estimateCommitPrompt(projectPath, notes, lang, scope) {
   return invoke('estimate_commit_prompt', { projectPath, notes, lang, scope });
 }
 

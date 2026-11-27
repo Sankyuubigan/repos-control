@@ -35,6 +35,7 @@ import {
 } from './generatePanel.js';
 import { loadCommitHistory, showMoreCommits } from './historyPanel.js';
 import { openContextMenu } from './contextMenu.js';
+import { openFileDiff } from './diffModal.js';
 
 export { refreshPanel, renderPanelSections, renderStatusFor };
 
@@ -148,7 +149,8 @@ function insertBackupStamp() {
 
 /**
  * ПКМ на строке файла (стейдж или изменения) — кастомное меню вместо
- * системного. Путь берём из data-path строки, который проставляет fileRow.
+ * системного. Путь и область (staged/unstaged) берём из data-атрибутов строки,
+ * которые проставляет fileRow.
  */
 function onPanelContextMenu(event) {
   const row = event.target.closest('.panel-file-row');
@@ -159,8 +161,10 @@ function onPanelContextMenu(event) {
   if (!filePath) {
     return;
   }
+  const scope = row.dataset.scope || 'unstaged';
   event.preventDefault();
   openContextMenu(event.clientX, event.clientY, [
+    { label: 'Показать изменения', onSelect: () => void openFileDiff(filePath, scope) },
     { label: 'Добавить в .gitignore', onSelect: () => onAddToGitignore(filePath) },
   ]);
 }

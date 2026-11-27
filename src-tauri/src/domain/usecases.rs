@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::domain::commit_prompt;
 use crate::domain::contracts::{CommitDraftStore, ConfigStore, DiffScope, GitApi, GitWriteApi};
+use crate::domain::file_diff::FileDiff;
 use crate::domain::project::{CommitEntry, Project, ProjectStatus};
 
 /// Потолок глубины истории для плашки: защищает бэкенд от прохода по всей
@@ -55,6 +56,19 @@ pub fn get_commit_diff<G: GitApi + ?Sized>(
         return Err("Нет изменений для коммита".to_string());
     }
     Ok(commit_prompt::build_messages(notes, &diff, lang, scope))
+}
+
+/// Полный diff одного файла для модального окна панели коммита.
+pub fn get_file_diff<G: GitApi + ?Sized>(
+    git: &G,
+    project_path: &Path,
+    file_path: &str,
+    scope: DiffScope,
+) -> Result<FileDiff, String> {
+    git.file_diff(project_path, file_path, scope).map_err(|err| {
+        log::error!("file_diff failed for {file_path}: {err:#}");
+        format!("Не удалось прочитать изменения файла: {err}")
+    })
 }
 
 /// Счётчики для плашки генерации: файлы, символы и полный текст промпта.

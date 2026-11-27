@@ -4,6 +4,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
 
 use crate::domain::contracts::{CommitDraftStore, ConfigStore, GitApi, GitWriteApi};
+use crate::domain::file_diff::FileDiff;
 use crate::domain::project::{CommitEntry, Project};
 use crate::domain::usecases;
 use crate::infra::{
@@ -105,6 +106,23 @@ pub async fn list_commits(
     let git = Arc::clone(&services.inner().git);
     tauri::async_runtime::spawn_blocking(move || {
         usecases::list_commits(git.as_ref(), Path::new(&project_path), limit)
+    })
+    .await
+    .map_err(|err| format!("Ошибка фоновой задачи: {err}"))?
+}
+
+/// Полное содержимое файла с построчным diff для модального окна панели.
+#[tauri::command]
+pub async fn get_file_diff(
+    services: State<'_, Services>,
+    project_path: String,
+    file_path: String,
+    scope: String,
+) -> Result<FileDiff, String> {
+    let scope = super::settings_commands::parse_scope(&scope)?;
+    let git = Arc::clone(&services.inner().git);
+    tauri::async_runtime::spawn_blocking(move || {
+        usecases::get_file_diff(git.as_ref(), Path::new(&project_path), &file_path, scope)
     })
     .await
     .map_err(|err| format!("Ошибка фоновой задачи: {err}"))?

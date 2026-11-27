@@ -67,6 +67,7 @@ pub fn run() {
             api::commands::get_project_status,
             api::commands::list_commits,
             api::settings_commands::get_commit_diff,
+            api::commands::get_file_diff,
             api::settings_commands::estimate_commit_prompt,
             api::settings_commands::get_commit_model,
             api::settings_commands::set_commit_model,

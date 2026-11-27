@@ -26,10 +26,10 @@ export function panel() {
   return state.statuses[state.panelPath] || EMPTY_STATUS;
 }
 
-export function fileRow(file, actionHtml) {
+export function fileRow(file, actionHtml, scope) {
   const s = String(file.status).toUpperCase();
   const deleted = s === 'D' ? ' is-deleted' : '';
-  return `<div class="panel-file-row" data-path="${esc(file.path)}">
+  return `<div class="panel-file-row" data-path="${esc(file.path)}" data-scope="${esc(scope)}">
     ${fileIconHtml(file.path)}
     <span class="file-path-item${deleted}" title="${esc(file.path)}">${esc(file.path)}</span>
     <span class="file-status file-status-${esc(s)}">${esc(s)}</span>
@@ -37,12 +37,12 @@ export function fileRow(file, actionHtml) {
   </div>`;
 }
 
-function section(title, files, renderAction, headActionHtml) {
+function section(title, files, renderAction, headActionHtml, scope) {
   const empty = files.length === 0 ? '<div class="panel-empty">нет изменений</div>' : '';
   const headAction = headActionHtml ? `<span class="panel-section-actions">${headActionHtml}</span>` : '';
   return `<div class="panel-section">
     <div class="panel-section-head">${esc(title)} <span class="panel-count">${files.length}</span>${headAction}</div>
-    <div class="panel-files">${files.map((f) => fileRow(f, renderAction)).join('')}${empty}</div>
+    <div class="panel-files">${files.map((f) => fileRow(f, renderAction, scope)).join('')}${empty}</div>
   </div>`;
 }
 
@@ -84,12 +84,13 @@ export function renderPanelSections() {
     updateActionButtons(st);
     return;
   }
-  const staged = section('Стейдж индекс', st.stagedFiles, unstageButton, unstageAllButton(st.stagedFiles));
+  const staged = section('Стейдж индекс', st.stagedFiles, unstageButton, unstageAllButton(st.stagedFiles), 'staged');
   const unstaged = section(
     'Изменения',
     st.unstagedFiles,
     (p) => `${stageButton(p)}${discardButton(p)}`,
     stageAllButton(st.unstagedFiles),
+    'unstaged',
   );
   slot.innerHTML = `${staged}${unstaged}`;
   updateActionButtons(st);

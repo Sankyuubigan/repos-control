@@ -6,10 +6,12 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 
 use crate::domain::contracts::{DiffScope, GitApi};
+use crate::domain::file_diff::FileDiff;
 use crate::domain::project::{ChangedFile, CommitEntry, ProjectStatus};
 
 mod ahead_behind;
 mod diff;
+mod file_diff;
 mod history;
 mod snapshot;
 
@@ -183,6 +185,46 @@ impl GitApi for GixGit {
         result
     }
 
+    fn file_diff(
+        &self,
+        project_path: &Path,
+        file_path: &str,
+        scope: DiffScope,
+    ) -> Result<FileDiff> {
+        let started = Instant::now();
+        let guard = DeadlineGuard::start("file-diff", DIFF_TIMEOUT);
+        let result = (|| {
+            let repo = snapshot::open_repo(project_path)?;
+            let snap = snapshot::collect_snapshot(&repo, guard.interrupt(), guard.deadline())?;
+            file_diff::file_diff(
+                &repo,
+                &snap,
+                file_path,
+                scope,
+                guard.interrupt(),
+                guard.deadline(),
+            )
+        })();
+        guard.finish();
+        match &result {
+            Ok(diff) => log::info!(
+                "file-diff {} {}: {} строк (+{} −{}) за {:.1}с",
+                project_path.display(),
+                file_path,
+                diff.lines.len(),
+                diff.added,
+                diff.removed,
+                started.elapsed().as_secs_f64()
+            ),
+            Err(err) => log::error!(
+                "file-diff {} {} не удался: {err:#}",
+                project_path.display(),
+                file_path
+            ),
+        }
+        result
+    }
+
     fn list_commits(&self, project_path: &Path, limit: usize) -> Result<Vec<CommitEntry>> {
         let started = Instant::now();
         let guard = DeadlineGuard::start("history", HISTORY_TIMEOUT);
@@ -302,6 +344,109 @@ mod tests {
                 "файл {name} обязан попасть в дифф"
             );
         }
+    }
+
+    #[test]
+    fn file_diff_reports_unstaged_changes_with_line_numbers() {
+        use crate::domain::file_diff::DiffLineKind;
+
+        let workdir = temp_workdir("file-diff-unstaged");
+        let gix = GixGit::new();
+        std::fs::write(workdir.join("a.txt"), "one\ntwo\n").expect("создать файл");
+        Git2Write
+            .stage(&workdir, &["a.txt".to_string()])
+            .expect("stage");
+        std::fs::write(workdir.join("a.txt"), "one\nTWO\n").expect("изменить файл");
+
+        let diff = gix
+            .file_diff(&workdir, "a.txt", DiffScope::Unstaged)
+            .expect("file diff");
+        assert!(!diff.binary);
+        assert!(!diff.truncated);
+        assert_eq!((diff.added, diff.removed), (1, 1));
+        let kinds: Vec<DiffLineKind> = diff.lines.iter().map(|line| line.kind).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                DiffLineKind::Context,
+                DiffLineKind::Remove,
+                DiffLineKind::Add,
+            ]
+        );
+        assert_eq!(diff.lines[0].text, "one");
+        assert_eq!(diff.lines[1].text, "two");
+        assert_eq!(diff.lines[1].old_line, Some(2));
+        assert_eq!(diff.lines[1].new_line, None);
+        assert_eq!(diff.lines[2].text, "TWO");
+        assert_eq!(diff.lines[2].old_line, None);
+        assert_eq!(diff.lines[2].new_line, Some(2));
+    }
+
+    #[test]
+    fn file_diff_of_staged_new_file_is_all_added() {
+        use crate::domain::file_diff::DiffLineKind;
+
+        let workdir = temp_workdir("file-diff-staged");
+        let gix = GixGit::new();
+        std::fs::write(workdir.join("new.txt"), "x\ny\n").expect("создать файл");
+        Git2Write
+            .stage(&workdir, &["new.txt".to_string()])
+            .expect("stage");
+
+        let diff = gix
+            .file_diff(&workdir, "new.txt", DiffScope::Staged)
+            .expect("file diff");
+        assert_eq!((diff.added, diff.removed), (2, 0));
+        assert!(diff
+            .lines
+            .iter()
+            .all(|line| line.kind == DiffLineKind::Add));
+    }
+
+    #[test]
+    fn file_diff_of_binary_file_is_flagged() {
+        let workdir = temp_workdir("file-diff-binary");
+        let gix = GixGit::new();
+        std::fs::write(workdir.join("bin.dat"), [1u8, 0, 2, 3]).expect("создать файл");
+        Git2Write
+            .stage(&workdir, &["bin.dat".to_string()])
+            .expect("stage");
+        std::fs::write(workdir.join("bin.dat"), [1u8, 0, 9, 9]).expect("изменить файл");
+
+        let diff = gix
+            .file_diff(&workdir, "bin.dat", DiffScope::Unstaged)
+            .expect("file diff");
+        assert!(diff.binary, "файл с NUL-байтом обязан быть бинарным");
+        assert!(diff.lines.is_empty());
+        assert_eq!((diff.added, diff.removed), (0, 0));
+    }
+
+    #[test]
+    fn file_diff_truncates_at_line_limit() {
+        use crate::infra::gix_git::file_diff::MAX_DIFF_LINES;
+
+        let workdir = temp_workdir("file-diff-truncated");
+        let gix = GixGit::new();
+        let content: String = (0..MAX_DIFF_LINES + 5)
+            .map(|i| format!("line {i}\n"))
+            .collect();
+        std::fs::write(workdir.join("big.txt"), content).expect("создать файл");
+
+        let diff = gix
+            .file_diff(&workdir, "big.txt", DiffScope::Unstaged)
+            .expect("file diff");
+        assert!(diff.truncated, "файл длиннее лимита обязан быть обрезан");
+        assert_eq!(diff.lines.len(), MAX_DIFF_LINES);
+        assert_eq!(diff.added, MAX_DIFF_LINES + 5, "счётчик до обрезки честный");
+    }
+
+    #[test]
+    fn file_diff_of_unknown_path_errors() {
+        let workdir = temp_workdir("file-diff-missing");
+        let err = GixGit::new()
+            .file_diff(&workdir, "nope.txt", DiffScope::Unstaged)
+            .expect_err("должна быть ошибка");
+        assert!(err.to_string().contains("не найден"), "получено: {err}");
     }
 
     /// Регрессия: удалённые файлы выкидывались фильтром

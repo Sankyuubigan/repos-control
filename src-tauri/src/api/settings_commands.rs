@@ -26,7 +26,7 @@ pub async fn get_commit_diff(
     .map_err(|err| format!("Ошибка фоновой задачи: {err}"))?
 }
 
-fn parse_scope(raw: &str) -> Result<DiffScope, String> {
+pub(crate) fn parse_scope(raw: &str) -> Result<DiffScope, String> {
     match raw {
         "staged" => Ok(DiffScope::Staged),
         "unstaged" => Ok(DiffScope::Unstaged),

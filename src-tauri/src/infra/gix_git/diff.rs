@@ -35,7 +35,7 @@ pub(super) fn collect_diff(
     Ok(blocks.join("\n"))
 }
 
-fn entries_for_scope<'a>(snap: &'a Snapshot, scope: DiffScope) -> Vec<&'a FileChange> {
+pub(super) fn entries_for_scope<'a>(snap: &'a Snapshot, scope: DiffScope) -> Vec<&'a FileChange> {
     match scope {
         DiffScope::Staged => snap.staged.iter().collect(),
         DiffScope::Unstaged => {
@@ -78,14 +78,14 @@ fn render_file_diff(repo: &gix::Repository, entry: &FileChange) -> Result<Option
     Ok(Some(format!("{header}\n{hunks}")))
 }
 
-fn read_before(repo: &gix::Repository, entry: &FileChange) -> Vec<u8> {
+pub(super) fn read_before(repo: &gix::Repository, entry: &FileChange) -> Vec<u8> {
     match entry.old_oid {
         Some(oid) => read_blob(repo, oid),
         None => Vec::new(),
     }
 }
 
-fn read_after(repo: &gix::Repository, entry: &FileChange) -> Result<Vec<u8>> {
+pub(super) fn read_after(repo: &gix::Repository, entry: &FileChange) -> Result<Vec<u8>> {
     if let Some(oid) = entry.new_oid {
         return Ok(read_blob(repo, oid));
     }
@@ -130,7 +130,7 @@ fn render_hunks(before: &[u8], after: &[u8]) -> Result<String> {
     Ok(out)
 }
 
-fn looks_binary(bytes: &[u8]) -> bool {
+pub(super) fn looks_binary(bytes: &[u8]) -> bool {
     let limit = bytes.len().min(BINARY_SNOOP);
     bytes[..limit].contains(&0)
 }
