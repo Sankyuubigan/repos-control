@@ -59,31 +59,38 @@ export async function runAction(key, action) {
   }
 }
 
-export function onDiscard(filePath) {
+export function onDiscard(filePath, oldPath) {
   if (!window.confirm(`Откатить изменения в «${filePath}»?\nДействие необратимо.`)) {
     return;
   }
-  return runAction('discard', (path) => api.discardFiles(path, [filePath]));
+  return runAction('discard', (path) => api.discardFiles(path, withOldPath(filePath, oldPath)));
 }
 
-export function onStage(filePath) {
-  return runAction('stage', (path) => api.stageFiles(path, [filePath]));
+/** Переименование — одна операция: обе стороны (старый и новый путь) вместе. */
+function withOldPath(filePath, oldPath) {
+  return oldPath && oldPath !== filePath ? [oldPath, filePath] : [filePath];
+}
+
+export function onStage(filePath, oldPath) {
+  return runAction('stage', (path) => api.stageFiles(path, withOldPath(filePath, oldPath)));
 }
 
 export function onStageAll() {
-  const paths = (panel().unstagedFiles ?? []).map((f) => f.path);
+  const files = panel().unstagedFiles ?? [];
+  const paths = files.flatMap((f) => withOldPath(f.path, f.oldPath));
   if (paths.length === 0) {
     return undefined;
   }
   return runAction('stage-all', (path) => api.stageFiles(path, paths));
 }
 
-export function onUnstage(filePath) {
-  return runAction('unstage', (path) => api.unstageFiles(path, [filePath]));
+export function onUnstage(filePath, oldPath) {
+  return runAction('unstage', (path) => api.unstageFiles(path, withOldPath(filePath, oldPath)));
 }
 
 export function onUnstageAll() {
-  const paths = (panel().stagedFiles ?? []).map((f) => f.path);
+  const files = panel().stagedFiles ?? [];
+  const paths = files.flatMap((f) => withOldPath(f.path, f.oldPath));
   if (paths.length === 0) {
     return undefined;
   }

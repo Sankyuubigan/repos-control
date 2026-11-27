@@ -51,6 +51,9 @@ pub(super) fn collect_snapshot(
         .status(gix::progress::Discard)?
         .should_interrupt_owned(interrupt.clone())
         .untracked_files(gix::status::UntrackedFiles::Files)
+        // gix не включает rename-трекинг index↔worktree по умолчанию; без него
+        // переименование видно как «удалён + untracked». Порог/лимит — git-дефолт.
+        .index_worktree_rewrites(Some(gix::diff::Rewrites::default()))
         .into_iter(Vec::<BString>::new())
         .context("run git status")?;
 
@@ -141,23 +144,27 @@ fn find_upstream(repo: &gix::Repository, branch: &str) -> Result<Option<gix::has
 /// Плоский список изменённых файлов для UI-тугла «Файлы (N)»: отсортирован по
 /// пути, один файл = одна строка. Приоритет статуса: staged > unstaged > untracked.
 pub(super) fn changed_files(snap: &Snapshot) -> Vec<ChangedFile> {
-    let mut by_path: BTreeMap<String, char> = BTreeMap::new();
+    let mut by_path: BTreeMap<String, (char, Option<String>)> = BTreeMap::new();
     for change in &snap.staged {
-        by_path.insert(change.path.clone(), change_kind_char(change.kind));
+        by_path.insert(
+            change.path.clone(),
+            (change_kind_char(change.kind), change.old_path.clone()),
+        );
     }
     for change in &snap.unstaged {
         by_path
             .entry(change.path.clone())
-            .or_insert_with(|| change_kind_char(change.kind));
+            .or_insert_with(|| (change_kind_char(change.kind), change.old_path.clone()));
     }
     for change in &snap.untracked {
-        by_path.entry(change.path.clone()).or_insert('A');
+        by_path.entry(change.path.clone()).or_insert(('A', None));
     }
     by_path
         .into_iter()
-        .map(|(path, status)| ChangedFile {
+        .map(|(path, (status, old_path))| ChangedFile {
             path,
             status: status.to_string(),
+            old_path,
         })
         .collect()
 }
@@ -167,6 +174,7 @@ fn change_kind_char(kind: ChangeKind) -> char {
         ChangeKind::Added => 'A',
         ChangeKind::Modified => 'M',
         ChangeKind::Removed => 'D',
+        ChangeKind::Renamed => 'R',
     }
 }
 
@@ -188,6 +196,7 @@ pub(super) fn direct_changed_files(
             ChangedFile {
                 path: change.path.clone(),
                 status: status.to_string(),
+                old_path: change.old_path.clone(),
             }
         })
         .collect()
@@ -196,18 +205,20 @@ pub(super) fn direct_changed_files(
 fn push_tree_index(change: &gix::diff::index::ChangeRef, staged: &mut Vec<FileChange>) {
     use gix::diff::index::ChangeRef;
 
-    let (path, old_oid, new_oid, kind) = match change {
+    let (path, old_oid, new_oid, kind, old_path) = match change {
         ChangeRef::Addition { location, id, .. } => (
             lossy(path_ref(location).as_ref()),
             None,
             Some(cow_oid(id)),
             ChangeKind::Added,
+            None,
         ),
         ChangeRef::Deletion { location, id, .. } => (
             lossy(path_ref(location).as_ref()),
             Some(cow_oid(id)),
             None,
             ChangeKind::Removed,
+            None,
         ),
         ChangeRef::Modification {
             previous_id,
@@ -219,18 +230,33 @@ fn push_tree_index(change: &gix::diff::index::ChangeRef, staged: &mut Vec<FileCh
             Some(cow_oid(previous_id)),
             Some(cow_oid(id)),
             ChangeKind::Modified,
+            None,
         ),
         ChangeRef::Rewrite {
+            source_location,
             source_id,
             location,
             id,
+            copy,
             ..
-        } => (
-            lossy(path_ref(location).as_ref()),
-            Some(cow_oid(source_id)),
-            Some(cow_oid(id)),
-            ChangeKind::Modified,
-        ),
+        } => {
+            let copy = *copy;
+            (
+                lossy(path_ref(location).as_ref()),
+                Some(cow_oid(source_id)),
+                Some(cow_oid(id)),
+                if copy {
+                    ChangeKind::Added
+                } else {
+                    ChangeKind::Renamed
+                },
+                if copy {
+                    None
+                } else {
+                    Some(lossy(path_ref(source_location).as_ref()))
+                },
+            )
+        }
     };
     staged.push(FileChange {
         path,
@@ -238,6 +264,7 @@ fn push_tree_index(change: &gix::diff::index::ChangeRef, staged: &mut Vec<FileCh
         old_oid,
         new_oid,
         worktree: None,
+        old_path,
     });
 }
 
@@ -272,6 +299,7 @@ fn handle_index_worktree_item(
                         old_oid: Some(entry.id),
                         new_oid: None,
                         worktree,
+                        old_path: None,
                     });
                 }
                 EntryStatus::Change(_) | EntryStatus::Conflict { .. } => {
@@ -281,9 +309,50 @@ fn handle_index_worktree_item(
                         old_oid: Some(entry.id),
                         new_oid: None,
                         worktree,
+                        old_path: None,
                     });
                 }
                 _ => {}
+            }
+        }
+        gix::status::index_worktree::Item::Rewrite {
+            source,
+            dirwalk_entry,
+            copy,
+            ..
+        } => {
+            let rel = dirwalk_entry.rela_path.as_bstr();
+            let path = lossy(rel.as_ref());
+            let worktree = repo.workdir_path(rel);
+            match source {
+                // Источник удалён с диска, содержимое совпало с новым файлом — это
+                // переименование; сравнение в модалке идёт старый blob ↔ новый файл.
+                gix::status::index_worktree::RewriteSource::RewriteFromIndex {
+                    source_entry,
+                    source_rela_path,
+                    ..
+                } if !copy => {
+                    unstaged.push(FileChange {
+                        path,
+                        kind: ChangeKind::Renamed,
+                        old_oid: Some(source_entry.id),
+                        new_oid: None,
+                        worktree,
+                        old_path: Some(lossy(source_rela_path.as_ref())),
+                    });
+                }
+                // Копия: источник живёт на месте и остаётся в статусе сам по себе.
+                gix::status::index_worktree::RewriteSource::RewriteFromIndex { .. }
+                | gix::status::index_worktree::RewriteSource::CopyFromDirectoryEntry { .. } => {
+                    untracked.push(FileChange {
+                        path,
+                        kind: ChangeKind::Added,
+                        old_oid: None,
+                        new_oid: None,
+                        worktree,
+                        old_path: None,
+                    });
+                }
             }
         }
         gix::status::index_worktree::Item::DirectoryContents { entry, .. } => {
@@ -298,10 +367,10 @@ fn handle_index_worktree_item(
                     old_oid: None,
                     new_oid: None,
                     worktree,
+                    old_path: None,
                 });
             }
         }
-        _ => {}
     }
     Ok(())
 }
@@ -332,6 +401,7 @@ mod tests {
             old_oid: None,
             new_oid: None,
             worktree: None,
+            old_path: None,
         }
     }
 
@@ -392,5 +462,83 @@ mod tests {
         let files = changed_files(&snap);
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].status, "D");
+    }
+
+    /// Staged-переименование gix отдаёт как `ChangeRef::Rewrite`: снапшот обязан
+    /// сохранить прежний путь и статус `R`, а не свернуть всё в `M`.
+    #[test]
+    fn staged_rename_keeps_old_path() {
+        let repo = temp_repo("staged-rename");
+        let workdir = repo.workdir().unwrap().to_path_buf();
+        std::fs::write(workdir.join("old.txt"), "same content\n").unwrap();
+        let write = crate::infra::git2_write::Git2Write;
+        use crate::domain::contracts::GitWriteApi;
+        write.stage(&workdir, &["old.txt".to_string()]).unwrap();
+        write.commit(&workdir, "init").unwrap();
+
+        std::fs::rename(workdir.join("old.txt"), workdir.join("new.txt")).unwrap();
+        write
+            .stage(&workdir, &["old.txt".to_string(), "new.txt".to_string()])
+            .unwrap();
+
+        let gix_repo = open_repo(&workdir).unwrap();
+        let interrupt = Arc::new(AtomicBool::new(false));
+        let snap = collect_snapshot(&gix_repo, &interrupt, Instant::now() + STATUS_TIMEOUT).unwrap();
+        assert_eq!(snap.staged.len(), 1, "rename — одна запись, а не A+D");
+        let entry = &snap.staged[0];
+        assert_eq!(entry.kind, ChangeKind::Renamed);
+        assert_eq!(entry.path, "new.txt");
+        assert_eq!(entry.old_path.as_deref(), Some("old.txt"));
+        assert_eq!(changed_files(&snap)[0].status, "R");
+    }
+
+    /// Unstaged-переименование: gix находит пару сам при включённом
+    /// `index_worktree_rewrites`, новый путь не должен попасть в untracked.
+    #[test]
+    fn unstaged_rename_detected_as_single_entry() {
+        let repo = temp_repo("unstaged-rename");
+        let workdir = repo.workdir().unwrap().to_path_buf();
+        std::fs::write(workdir.join("old.txt"), "same content\n").unwrap();
+        let write = crate::infra::git2_write::Git2Write;
+        use crate::domain::contracts::GitWriteApi;
+        write.stage(&workdir, &["old.txt".to_string()]).unwrap();
+        write.commit(&workdir, "init").unwrap();
+
+        std::fs::rename(workdir.join("old.txt"), workdir.join("new.txt")).unwrap();
+
+        let gix_repo = open_repo(&workdir).unwrap();
+        let interrupt = Arc::new(AtomicBool::new(false));
+        let snap = collect_snapshot(&gix_repo, &interrupt, Instant::now() + STATUS_TIMEOUT).unwrap();
+        assert_eq!(snap.unstaged.len(), 1, "переименование — одна запись");
+        assert_eq!(snap.untracked.len(), 0, "новый путь не дублируется в untracked");
+        let entry = &snap.unstaged[0];
+        assert_eq!(entry.kind, ChangeKind::Renamed);
+        assert_eq!(entry.path, "new.txt");
+        assert_eq!(entry.old_path.as_deref(), Some("old.txt"));
+    }
+
+    /// Копия (источник жив) не должна исчезать из списка: gix отдаёт её как
+    /// `Rewrite`/copy, снапшот обязан вернуть её в untracked.
+    #[test]
+    fn unstaged_copy_stays_untracked() {
+        let repo = temp_repo("unstaged-copy");
+        let workdir = repo.workdir().unwrap().to_path_buf();
+        std::fs::write(workdir.join("old.txt"), "same content\n").unwrap();
+        let write = crate::infra::git2_write::Git2Write;
+        use crate::domain::contracts::GitWriteApi;
+        write.stage(&workdir, &["old.txt".to_string()]).unwrap();
+        write.commit(&workdir, "init").unwrap();
+
+        std::fs::copy(workdir.join("old.txt"), workdir.join("copy.txt")).unwrap();
+
+        let gix_repo = open_repo(&workdir).unwrap();
+        let interrupt = Arc::new(AtomicBool::new(false));
+        let snap = collect_snapshot(&gix_repo, &interrupt, Instant::now() + STATUS_TIMEOUT).unwrap();
+        let paths: Vec<&str> = snap.untracked.iter().map(|c| c.path.as_str()).collect();
+        assert!(paths.contains(&"copy.txt"), "копия обязана быть untracked: {paths:?}");
+        assert!(
+            snap.unstaged.iter().all(|c| c.path != "old.txt"),
+            "источник копии не менялся и не должен попасть в unstaged"
+        );
     }
 }

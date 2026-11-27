@@ -471,4 +471,56 @@ mod tests {
             "удалённый файл обязан попасть в дифф, получено: {diff}"
         );
     }
+
+    /// Staged-переименование в промпте генерации обязано выглядеть как rename,
+    /// а не как «удалён + добавлен»: иначе LLM описывает его неправильно.
+    #[test]
+    fn staged_rename_diff_has_rename_header() {
+        let workdir = temp_workdir("rename-header");
+        let gix = GixGit::new();
+        std::fs::write(workdir.join("old.txt"), "line one\nline two\n").expect("создать файл");
+        Git2Write
+            .stage(&workdir, &["old.txt".to_string()])
+            .expect("stage");
+        Git2Write.commit(&workdir, "init").expect("commit");
+
+        std::fs::rename(workdir.join("old.txt"), workdir.join("new.txt")).expect("rename");
+        Git2Write
+            .stage(&workdir, &["old.txt".to_string(), "new.txt".to_string()])
+            .expect("stage rename");
+
+        let diff = gix.collect_diff(&workdir, DiffScope::Staged).expect("diff");
+        assert!(diff.contains("rename from old.txt"), "нет rename from: {diff}");
+        assert!(diff.contains("rename to new.txt"), "нет rename to: {diff}");
+        assert!(
+            !diff.contains("new file mode"),
+            "rename не должен быть new file: {diff}"
+        );
+    }
+
+    /// Модалка diff по переименованному файлу сравнивает содержимое старого
+    /// файла с новым и отдаёт old_path для заголовка «old → new».
+    #[test]
+    fn file_diff_of_renamed_file_compares_old_content() {
+        let workdir = temp_workdir("rename-file-diff");
+        let gix = GixGit::new();
+        std::fs::write(workdir.join("old.txt"), "a\nb\nc\n").expect("создать файл");
+        Git2Write
+            .stage(&workdir, &["old.txt".to_string()])
+            .expect("stage");
+        Git2Write.commit(&workdir, "init").expect("commit");
+
+        std::fs::rename(workdir.join("old.txt"), workdir.join("new.txt")).expect("rename");
+        std::fs::write(workdir.join("new.txt"), "a\nB\nc\n").expect("правка после rename");
+
+        let diff = gix
+            .file_diff(&workdir, "new.txt", DiffScope::Unstaged)
+            .expect("file diff");
+        assert_eq!(diff.old_path.as_deref(), Some("old.txt"));
+        assert_eq!(
+            (diff.added, diff.removed),
+            (1, 1),
+            "сравнение с содержимым старого файла"
+        );
+    }
 }

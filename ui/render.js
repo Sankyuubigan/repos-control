@@ -85,7 +85,8 @@ function renderFiles(path) {
     .map((f) => {
       const s = String(f.status).toUpperCase();
       const deleted = s === 'D' ? ' is-deleted' : '';
-      return `<div class="file-row">${fileIconHtml(f.path)}<span class="file-path-item${deleted}">${esc(f.path)}</span><span class="file-status file-status-${esc(s)}">${esc(s)}</span></div>`;
+      const label = f.oldPath ? `${esc(f.oldPath)} → ${esc(f.path)}` : esc(f.path);
+      return `<div class="file-row">${fileIconHtml(f.path)}<span class="file-path-item${deleted}" title="${label}">${label}</span><span class="file-status file-status-${esc(s)}">${esc(s)}</span></div>`;
     })
     .join('');
   return `<div class="files-block">

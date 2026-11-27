@@ -29,6 +29,9 @@ pub struct ProjectStatus {
 pub struct ChangedFile {
     pub path: String,
     pub status: String,
+    /// Прежний путь переименованного файла; `None` у всех остальных статусов.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_path: Option<String>,
 }
 
 /// Одна строка истории коммитов для плашки в панели. `time` — unix-секунды
@@ -67,6 +70,8 @@ pub struct FileChange {
     pub old_oid: Option<gix::hash::ObjectId>,
     pub new_oid: Option<gix::hash::ObjectId>,
     pub worktree: Option<PathBuf>,
+    /// Путь до переименования (только у `ChangeKind::Renamed`).
+    pub old_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,4 +79,5 @@ pub enum ChangeKind {
     Added,
     Modified,
     Removed,
+    Renamed,
 }

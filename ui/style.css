@@ -429,6 +429,7 @@ body {
 .file-status-A { color: var(--green); }
 .file-status-M { color: var(--yellow); }
 .file-status-D { color: var(--red); }
+.file-status-R { color: var(--blue); }
 
 .file-icon {
   font-family: 'seti', monospace;

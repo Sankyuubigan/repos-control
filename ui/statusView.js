@@ -29,11 +29,13 @@ export function panel() {
 export function fileRow(file, actionHtml, scope) {
   const s = String(file.status).toUpperCase();
   const deleted = s === 'D' ? ' is-deleted' : '';
-  return `<div class="panel-file-row" data-path="${esc(file.path)}" data-scope="${esc(scope)}">
+  const label = file.oldPath ? `${esc(file.oldPath)} → ${esc(file.path)}` : esc(file.path);
+  const oldAttr = file.oldPath ? ` data-old-path="${esc(file.oldPath)}"` : '';
+  return `<div class="panel-file-row" data-path="${esc(file.path)}" data-scope="${esc(scope)}"${oldAttr}>
     ${fileIconHtml(file.path)}
-    <span class="file-path-item${deleted}" title="${esc(file.path)}">${esc(file.path)}</span>
+    <span class="file-path-item${deleted}" title="${label}">${label}</span>
     <span class="file-status file-status-${esc(s)}">${esc(s)}</span>
-    <span class="panel-file-actions">${actionHtml(file.path)}</span>
+    <span class="panel-file-actions">${actionHtml(file.path, file.oldPath)}</span>
   </div>`;
 }
 
@@ -46,8 +48,9 @@ function section(title, files, renderAction, headActionHtml, scope) {
   </div>`;
 }
 
-function stageButton(path) {
-  return `<button class="btn btn-tiny" data-action="stage" data-path="${esc(path)}" title="Добавить в индекс">+</button>`;
+function stageButton(path, oldPath) {
+  const oldAttr = oldPath ? ` data-old-path="${esc(oldPath)}"` : '';
+  return `<button class="btn btn-tiny" data-action="stage" data-path="${esc(path)}"${oldAttr} title="Добавить в индекс">+</button>`;
 }
 
 function stageAllButton(files) {
@@ -55,8 +58,9 @@ function stageAllButton(files) {
   return `<button class="btn btn-tiny" data-action="stage-all" title="Добавить все изменения в индекс"${disabled}>+</button>`;
 }
 
-function unstageButton(path) {
-  return `<button class="btn btn-tiny" data-action="unstage" data-path="${esc(path)}" title="Снять с индекса">−</button>`;
+function unstageButton(path, oldPath) {
+  const oldAttr = oldPath ? ` data-old-path="${esc(oldPath)}"` : '';
+  return `<button class="btn btn-tiny" data-action="unstage" data-path="${esc(path)}"${oldAttr} title="Снять с индекса">−</button>`;
 }
 
 function unstageAllButton(files) {
@@ -64,8 +68,9 @@ function unstageAllButton(files) {
   return `<button class="btn btn-tiny" data-action="unstage-all" title="Снять все файлы с индекса"${disabled}>−</button>`;
 }
 
-function discardButton(path) {
-  return `<button class="btn btn-tiny btn-danger" data-action="discard" data-path="${esc(path)}" title="Откатить изменения">↺</button>`;
+function discardButton(path, oldPath) {
+  const oldAttr = oldPath ? ` data-old-path="${esc(oldPath)}"` : '';
+  return `<button class="btn btn-tiny btn-danger" data-action="discard" data-path="${esc(path)}"${oldAttr} title="Откатить изменения">↺</button>`;
 }
 
 export function renderPanelSections() {
@@ -88,7 +93,7 @@ export function renderPanelSections() {
   const unstaged = section(
     'Изменения',
     st.unstagedFiles,
-    (p) => `${stageButton(p)}${discardButton(p)}`,
+    (p, oldPath) => `${stageButton(p, oldPath)}${discardButton(p, oldPath)}`,
     stageAllButton(st.unstagedFiles),
     'unstaged',
   );

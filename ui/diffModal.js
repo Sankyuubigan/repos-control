@@ -124,6 +124,9 @@ export async function openFileDiff(filePath, scope) {
     if (openPath !== filePath) {
       return;
     }
+    if (diff.oldPath) {
+      titleEl.textContent = `${diff.oldPath} → ${diff.path}`;
+    }
     setStats(diff);
     if (diff.truncated) {
       setBanner(`Показаны первые ${diff.lines.length} строк — файл обрезан.`);

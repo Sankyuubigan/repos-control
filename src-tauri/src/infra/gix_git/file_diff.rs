@@ -42,6 +42,7 @@ pub(super) fn file_diff(
     if looks_binary(&before) || looks_binary(&after) {
         return Ok(FileDiff {
             path: entry.path.clone(),
+            old_path: entry.old_path.clone(),
             binary: true,
             truncated: false,
             added: 0,
@@ -70,6 +71,7 @@ pub(super) fn file_diff(
     }
     Ok(FileDiff {
         path: entry.path.clone(),
+        old_path: entry.old_path.clone(),
         binary: false,
         truncated,
         added,

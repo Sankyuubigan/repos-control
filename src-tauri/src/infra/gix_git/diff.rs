@@ -65,6 +65,12 @@ fn render_file_diff(repo: &gix::Repository, entry: &FileChange) -> Result<Option
             format!("diff --git a/{p} b/{p}\ndeleted file mode 100644\n--- a/{p}\n+++ /dev/null")
         }
         ChangeKind::Modified => format!("diff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}"),
+        ChangeKind::Renamed => {
+            let old = entry.old_path.as_deref().unwrap_or(p);
+            format!(
+                "diff --git a/{old} b/{p}\nrename from {old}\nrename to {p}\n--- a/{old}\n+++ b/{p}"
+            )
+        }
     };
 
     if looks_binary(&before) || looks_binary(&after) {

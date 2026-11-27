@@ -30,6 +30,9 @@ pub struct DiffLine {
 #[serde(rename_all = "camelCase")]
 pub struct FileDiff {
     pub path: String,
+    /// Прежний путь при переименовании: UI показывает «old → new».
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub old_path: Option<String>,
     pub binary: bool,
     pub truncated: bool,
     pub added: usize,

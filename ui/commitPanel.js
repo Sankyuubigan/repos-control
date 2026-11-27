@@ -87,19 +87,19 @@ function onPanelClick(event) {
         showMoreCommits();
         return;
       case 'stage':
-        onStage(btn.dataset.path);
+        onStage(btn.dataset.path, btn.dataset.oldPath);
         return;
       case 'stage-all':
         onStageAll();
         return;
       case 'unstage':
-        onUnstage(btn.dataset.path);
+        onUnstage(btn.dataset.path, btn.dataset.oldPath);
         return;
       case 'unstage-all':
         onUnstageAll();
         return;
       case 'discard':
-        onDiscard(btn.dataset.path);
+        onDiscard(btn.dataset.path, btn.dataset.oldPath);
         return;
       case 'open-gitignore':
         onOpenGitignore();
