@@ -1,0 +1,16 @@
+.files-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.files-page-count {
+  font-family: var(--mono);
+  white-space: nowrap;
+}

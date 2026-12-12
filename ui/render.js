@@ -1,4 +1,5 @@
-import { state, isLoading, isPending } from './state.js';
+import { state, isLoading, isPending, getFilePage, setFilePage } from './state.js';
+import { filePage, filePageControls } from './filePaging.js';
 import { fileIconHtml } from './fileIcons.js';
 import { setSlotHtml } from './domWrite.js';
 
@@ -89,17 +90,25 @@ function renderFiles(path) {
   const files = st && Array.isArray(st.changedFiles) ? st.changedFiles : [];
   const open = isFilesOpen(path);
   const arrow = open ? '▴' : '▾';
-  const items = files
-    .map((f) => {
-      const s = String(f.status).toUpperCase();
-      const deleted = s === 'D' ? ' is-deleted' : '';
-      const label = f.oldPath ? `${esc(f.oldPath)} → ${esc(f.path)}` : esc(f.path);
-      return `<div class="file-row">${fileIconHtml(f.path)}<span class="file-path-item${deleted}" title="${label}">${label}</span><span class="file-status file-status-${esc(s)}">${esc(s)}</span></div>`;
-    })
-    .join('');
+  let items = '';
+  let pagination = '';
+  if (open) {
+    // Полный путь исчезает из DOM только на другой странице, не из данных.
+    const page = filePage(files, getFilePage(path, 'card'));
+    setFilePage(path, 'card', page.page);
+    items = page.files
+      .map((f) => {
+        const s = String(f.status).toUpperCase();
+        const deleted = s === 'D' ? ' is-deleted' : '';
+        const label = f.oldPath ? `${esc(f.oldPath)} → ${esc(f.path)}` : esc(f.path);
+        return `<div class="file-row">${fileIconHtml(f.path)}<span class="file-path-item${deleted}" title="${label}">${label}</span><span class="file-status file-status-${esc(s)}">${esc(s)}</span></div>`;
+      })
+      .join('');
+    pagination = filePageControls(esc, path, 'card', page.page, page.pageCount);
+  }
   return `<div class="files-block">
     <button class="btn btn-small btn-files-toggle" data-action="toggle-files" data-path="${esc(path)}">Файлы (${files.length}) ${arrow}</button>
-    <div class="files-list ${open ? '' : 'hidden'}">${items}</div>
+    <div class="files-list ${open ? '' : 'hidden'}">${items}${pagination}</div>
   </div>`;
 }
 

@@ -6,10 +6,12 @@ import {
   setLoading,
   applySnapshot,
   forgetProject,
+  setFilePage,
 } from './state.js';
 import {
   renderProjectList,
   renderStatusSlot,
+  renderFilesSlot,
   renderStatusBar,
   showModal,
   hideModal,
@@ -18,7 +20,6 @@ import {
 import {
   bindCommitPanelHandlers,
   openCommitPanel,
-  refreshPanel,
   renderStatusFor,
 } from './commitPanel.js';
 import { refreshEstimate } from './generatePanel.js';
@@ -56,15 +57,20 @@ async function refreshStatuses() {
   renderProjectList();
   await Promise.all(
     paths.map(async (path) => {
+      let applied = false;
+      let failed = false;
       try {
-        applySnapshot(await api.getProjectStatus(path));
+        applied = applySnapshot(await api.getProjectStatus(path));
       } catch (err) {
         const message = String(err);
+        failed = true;
         api.logFront(`[refreshStatuses] ${path}: ${message}`);
         setStatus(path, { isRepo: false, error: message });
       } finally {
         setLoading(path, false);
-        renderStatusSlot(path);
+        if (applied || failed) {
+          renderStatusFor(path);
+        }
       }
     }),
   );
@@ -84,10 +90,8 @@ async function refreshAll() {
   renderStatusBar(true);
   try {
     setProjects(await api.listProjects());
+    // Панель использует тот же свежий snapshot, что и её карточка.
     await refreshStatuses();
-    if (state.panelPath) {
-      await refreshPanel();
-    }
   } catch (err) {
     api.logFront(`[refreshAll] ${String(err)}`);
   } finally {
@@ -170,7 +174,11 @@ async function onListClick(event) {
       } else {
         state.filesOpen.add(path);
       }
-      renderStatusSlot(path);
+      renderFilesSlot(path);
+      break;
+    case 'files-page':
+      setFilePage(path, btn.dataset.scope, Number(btn.dataset.page));
+      renderFilesSlot(path);
       break;
   }
 }
@@ -207,8 +215,9 @@ async function onPushAll() {
   try {
     const report = await api.pushAllChanges();
     for (const entry of report) {
-      applySnapshot(entry.snapshot);
-      renderStatusFor(entry.snapshot.path);
+      if (applySnapshot(entry.snapshot)) {
+        renderStatusFor(entry.snapshot.path);
+      }
     }
     showModal('Пуш всех', buildPushAllSummary(report));
   } catch (err) {

@@ -8,7 +8,10 @@ import {
   setPending,
   setLoading,
   setStatus,
+  getFilePage,
+  setFilePage,
 } from './state.js';
+import { filePage, filePageControls } from './filePaging.js';
 import { esc, projectName, renderStatusSlot } from './render.js';
 import { fileIconHtml } from './fileIcons.js';
 import { setSlotHtml } from './domWrite.js';
@@ -41,11 +44,16 @@ export function fileRow(file, actionHtml, scope) {
 }
 
 function section(title, files, renderAction, headActionHtml, scope) {
+  const path = state.panelPath;
+  const page = filePage(files, getFilePage(path, scope));
+  setFilePage(path, scope, page.page);
   const empty = files.length === 0 ? '<div class="panel-empty">нет изменений</div>' : '';
   const headAction = headActionHtml ? `<span class="panel-section-actions">${headActionHtml}</span>` : '';
+  const rows = page.files.map((f) => fileRow(f, renderAction, scope)).join('');
+  const pagination = filePageControls(esc, path, scope, page.page, page.pageCount);
   return `<div class="panel-section">
     <div class="panel-section-head">${esc(title)} <span class="panel-count">${files.length}</span>${headAction}</div>
-    <div class="panel-files">${files.map((f) => fileRow(f, renderAction, scope)).join('')}${empty}</div>
+    <div class="panel-files">${rows}${empty}${pagination}</div>
   </div>`;
 }
 
@@ -308,16 +316,21 @@ export async function refreshPanel() {
   }
   setLoading(path, true);
   updateActionButtons(panel());
+  let applied = false;
+  let failed = false;
   try {
-    applySnapshot(await api.getProjectStatus(path));
+    applied = applySnapshot(await api.getProjectStatus(path));
   } catch (err) {
     const message = String(err);
+    failed = true;
     setStatus(path, { isRepo: false, error: message });
     setPanelError(message);
     api.logFront(`[refreshPanel] ${path}: ${message}`);
   } finally {
     setLoading(path, false);
-    renderStatusFor(path);
+    if (applied || failed) {
+      renderStatusFor(path);
+    }
   }
 }
 

@@ -1,5 +1,5 @@
 import * as api from './api.js';
-import { state } from './state.js';
+import { state, resetPanelFilePages, setFilePage } from './state.js';
 import {
   hidePanel,
   panelEl,
@@ -40,6 +40,7 @@ import { openFileDiff } from './diffModal.js';
 export { refreshPanel, renderPanelSections, renderStatusFor };
 
 export async function openCommitPanel(path) {
+  resetPanelFilePages(path);
   state.panelPath = path;
   state.panelMessage = '';
   renderCommitPanel();
@@ -66,6 +67,7 @@ export async function openCommitPanel(path) {
 export function closeCommitPanel() {
   clearTimeout(state.panelSaveTimer);
   setPendingForPanel('');
+  resetPanelFilePages(state.panelPath);
   state.panelPath = null;
   state.panelMessage = '';
   hidePanel();
@@ -88,6 +90,10 @@ function onPanelClick(event) {
         return;
       case 'history-toggle':
         void toggleCommit(btn.dataset.commit);
+        return;
+      case 'files-page':
+        setFilePage(state.panelPath, btn.dataset.scope, Number(btn.dataset.page));
+        renderPanelSections();
         return;
       case 'stage':
         onStage(btn.dataset.path, btn.dataset.oldPath);

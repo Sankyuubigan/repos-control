@@ -9,6 +9,8 @@ export const state = {
   // Путь -> название идущей git-операции (stage/unstage/discard/commit/push).
   pending: {},
   filesOpen: new Set(),
+  // Только номера страниц: полные файлы остаются в statuses.
+  filePages: new Map(),
   activeTab: 'projects',
   panelPath: null,
   panelMessage: '',
@@ -50,12 +52,35 @@ export function applySnapshot(snapshot) {
   return true;
 }
 
+function filePageKey(scope, path) {
+  return `${scope}\u0000${path}`;
+}
+
+export function getFilePage(path, scope) {
+  return state.filePages.get(filePageKey(scope, path)) ?? 1;
+}
+
+export function setFilePage(path, scope, page) {
+  state.filePages.set(filePageKey(scope, path), page);
+}
+
+export function resetPanelFilePages(path) {
+  if (!path) {
+    return;
+  }
+  for (const scope of ['staged', 'unstaged']) {
+    state.filePages.delete(filePageKey(scope, path));
+  }
+}
+
 export function forgetProject(path) {
   delete state.statuses[path];
   delete state.lastSeq[path];
   delete state.loading[path];
   delete state.pending[path];
   state.filesOpen.delete(path);
+  state.filePages.delete(filePageKey('card', path));
+  resetPanelFilePages(path);
 }
 
 export function setLoading(path, value) {
