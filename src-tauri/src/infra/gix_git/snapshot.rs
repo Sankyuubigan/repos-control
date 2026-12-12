@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 use std::path::Path;
+#[cfg(test)]
 use std::sync::atomic::AtomicBool;
+#[cfg(test)]
 use std::time::Instant;
 
 use anyhow::{Context, Result};
-use gix::bstr::{BString, ByteSlice};
+use gix::bstr::ByteSlice;
 
 use crate::domain::project::{ChangeKind, ChangedFile, FileChange};
 
@@ -23,72 +25,9 @@ pub(super) fn open_repo(path: &Path) -> Result<gix::Repository> {
     gix::discover(path).with_context(|| format!("Не git-репозиторий: {}", path.display()))
 }
 
-pub(super) fn collect_snapshot(
-    repo: &gix::Repository,
-    interrupt: &std::sync::Arc<AtomicBool>,
-    deadline: Instant,
-) -> Result<Snapshot> {
-    let workdir = repo
-        .workdir()
-        .map(|p| p.display().to_string())
-        .unwrap_or_default();
-    let t0 = Instant::now();
-    let head = repo.head().with_context(|| "read HEAD")?;
-    let (branch, head_id) = resolve_head(repo, &head)?;
-    let t_head = Instant::now();
+mod scan;
 
-    let upstream_id = match &branch {
-        Some(name) => find_upstream(repo, name)?,
-        None => None,
-    };
-
-    let t_status = Instant::now();
-    let mut staged: Vec<FileChange> = Vec::new();
-    let mut unstaged: Vec<FileChange> = Vec::new();
-    let mut untracked: Vec<FileChange> = Vec::new();
-
-    let iter = repo
-        .status(gix::progress::Discard)?
-        .should_interrupt_owned(interrupt.clone())
-        .untracked_files(gix::status::UntrackedFiles::Files)
-        // gix не включает rename-трекинг index↔worktree по умолчанию; без него
-        // переименование видно как «удалён + untracked». Порог/лимит — git-дефолт.
-        .index_worktree_rewrites(Some(gix::diff::Rewrites::default()))
-        .into_iter(Vec::<BString>::new())
-        .context("run git status")?;
-
-    for item in iter {
-        super::check_deadline(interrupt, deadline, "status")?;
-        let item = item.context("status iteration")?;
-        match item {
-            gix::status::Item::TreeIndex(change) => push_tree_index(&change, &mut staged),
-            gix::status::Item::IndexWorktree(inner) => {
-                handle_index_worktree_item(repo, inner, &mut unstaged, &mut untracked)?;
-            }
-        }
-    }
-    super::check_deadline(interrupt, deadline, "status")?;
-
-    staged.sort_by(|a, b| a.path.cmp(&b.path));
-    unstaged.sort_by(|a, b| a.path.cmp(&b.path));
-    untracked.sort_by(|a, b| a.path.cmp(&b.path));
-
-    log::debug!(
-        "snapshot {workdir}: head {:.0}мс, upstream {:.0}мс, status-iter {:.0}мс",
-        t_head.duration_since(t0).as_millis(),
-        t_status.duration_since(t_head).as_millis(),
-        t_status.elapsed().as_millis()
-    );
-
-    Ok(Snapshot {
-        branch,
-        head_id,
-        upstream_id,
-        staged,
-        unstaged,
-        untracked,
-    })
-}
+pub(super) use scan::collect_snapshot;
 
 fn resolve_head(
     repo: &gix::Repository,
@@ -416,7 +355,7 @@ mod tests {
 
         let gix_repo = open_repo(&workdir).unwrap();
         let interrupt = Arc::new(AtomicBool::new(false));
-        let snap = collect_snapshot(&gix_repo, &interrupt, Instant::now() + STATUS_TIMEOUT).unwrap();
+        let snap = collect_snapshot(&gix_repo, &interrupt, Instant::now() + STATUS_TIMEOUT, true).unwrap();
         assert_eq!(snap.untracked.len(), 2, "файлы из новой папки не свернуты в директорию");
     }
 
@@ -483,7 +422,7 @@ mod tests {
 
         let gix_repo = open_repo(&workdir).unwrap();
         let interrupt = Arc::new(AtomicBool::new(false));
-        let snap = collect_snapshot(&gix_repo, &interrupt, Instant::now() + STATUS_TIMEOUT).unwrap();
+        let snap = collect_snapshot(&gix_repo, &interrupt, Instant::now() + STATUS_TIMEOUT, true).unwrap();
         assert_eq!(snap.staged.len(), 1, "rename — одна запись, а не A+D");
         let entry = &snap.staged[0];
         assert_eq!(entry.kind, ChangeKind::Renamed);
@@ -508,7 +447,7 @@ mod tests {
 
         let gix_repo = open_repo(&workdir).unwrap();
         let interrupt = Arc::new(AtomicBool::new(false));
-        let snap = collect_snapshot(&gix_repo, &interrupt, Instant::now() + STATUS_TIMEOUT).unwrap();
+        let snap = collect_snapshot(&gix_repo, &interrupt, Instant::now() + STATUS_TIMEOUT, true).unwrap();
         assert_eq!(snap.unstaged.len(), 1, "переименование — одна запись");
         assert_eq!(snap.untracked.len(), 0, "новый путь не дублируется в untracked");
         let entry = &snap.unstaged[0];
@@ -533,7 +472,7 @@ mod tests {
 
         let gix_repo = open_repo(&workdir).unwrap();
         let interrupt = Arc::new(AtomicBool::new(false));
-        let snap = collect_snapshot(&gix_repo, &interrupt, Instant::now() + STATUS_TIMEOUT).unwrap();
+        let snap = collect_snapshot(&gix_repo, &interrupt, Instant::now() + STATUS_TIMEOUT, true).unwrap();
         let paths: Vec<&str> = snap.untracked.iter().map(|c| c.path.as_str()).collect();
         assert!(paths.contains(&"copy.txt"), "копия обязана быть untracked: {paths:?}");
         assert!(
