@@ -10,3 +10,4 @@ src-tauri/Cargo.lock
 /test
 /src-tauri/gen
 /temp
+/.zcode
