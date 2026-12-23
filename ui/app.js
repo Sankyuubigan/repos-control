@@ -23,6 +23,7 @@ import {
   renderStatusFor,
 } from './commitPanel.js';
 import { refreshEstimate } from './generatePanel.js';
+import { bindBackdropClose } from './backdrop-close.js';
 
 window.addEventListener('error', (event) => {
   api.logFront(`[global-error] ${event.message} @ ${event.filename}:${event.lineno}`);
@@ -280,11 +281,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelector('.topbar-actions').addEventListener('click', onTopBarClick);
   document.querySelector('.tabbar').addEventListener('click', onTabClick);
   bindCommitPanelHandlers();
-  document.getElementById('modal-backdrop').addEventListener('click', (event) => {
-    if (event.target === event.currentTarget) {
-      hideModal();
-    }
-  });
+  bindBackdropClose(document.getElementById('modal-backdrop'), hideModal);
   document.getElementById('modal-actions').addEventListener('click', onModalClick);
 
   api.listenStatusChanged(onStatusChanged);

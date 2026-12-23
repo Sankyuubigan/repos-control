@@ -7,6 +7,7 @@
 import * as api from './api.js';
 import { state } from './state.js';
 import { esc } from './render.js';
+import { bindBackdropClose } from './backdrop-close.js';
 
 let backdrop = null;
 let bodyEl = null;
@@ -41,8 +42,9 @@ function ensureModal() {
   bannerEl = backdrop.querySelector('[data-slot="diff-banner"]');
   bodyEl = backdrop.querySelector('[data-slot="diff-body"]');
 
+  bindBackdropClose(backdrop, closeFileDiff);
   backdrop.addEventListener('click', (event) => {
-    if (event.target === backdrop || event.target.closest('[data-action="diff-close"]')) {
+    if (event.target instanceof Element && event.target.closest('[data-action="diff-close"]')) {
       closeFileDiff();
     }
   });

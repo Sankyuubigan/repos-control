@@ -45,6 +45,13 @@ set "CARGO_PROFILE_RELEASE_LTO="
 set "CARGO_PROFILE_RELEASE_CODEGEN_UNITS="
 set "CARGO_PROFILE_RELEASE_STRIP="
 
+node "%~dp0scripts\sync-web-ui-utils.mjs"
+if errorlevel 1 (
+  echo [ERROR] web-ui-utils sync failed.
+  pause
+  exit /b 1
+)
+
 node "%TOOLKIT%" build --project "%PROJ%"
 if errorlevel 1 (
   echo [ERROR] Build failed.
